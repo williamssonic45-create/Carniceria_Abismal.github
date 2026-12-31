@@ -3143,6 +3143,7 @@ return M;
     if (ft > 0 && ft < 100) { fAvg = fAvg * 0.94 + ft * 0.06; if (++fCnt >= 40) { fCnt = 0; GQ = fAvg > 22 ? Math.max(0.4, GQ - 0.08) : (fAvg < 15 ? Math.min(1, GQ + 0.04) : GQ);
       if (fAvg > 20 && prCur > 0.6) { prCur = Math.max(0.6, prCur - 0.15); rd.setPixelRatio(prCur); }
       else if (fAvg < 14.5 && prCur < prMax) { prCur = Math.min(prMax, prCur + 0.1); rd.setPixelRatio(prCur); } } }
+    if (prCur < hdMin) { prCur = hdMin; rd.setPixelRatio(prCur); }
     rd.render(sc, cam);
     if (eqOv.style.display === 'flex' && eqPreviewClone) {
       eqAngle += dt * 0.22;
@@ -3253,6 +3254,7 @@ return M;
     document.querySelectorAll('.mapb').forEach(x => x.classList.toggle('sel', x === b));
   }));
   const TEAM = { base: new Map(), cache: new Map() };
+  let hdMin = 0; // nitidez mínima en celular
   // ===== Puente multijugador =====
   MP.game = {
     scene: sc,
@@ -3317,6 +3319,11 @@ return M;
       lights.forEach(q => q.parent.remove(q));
       return { g, parts: MP.game.parts().map((q, i) => g.getObjectByName('mp' + i)), guns: Object.keys(weaponModels).map(id => [id, g.getObjectByName('mpW' + id)]) };
     },
+    hd: m => {
+      const dpr = window.devicePixelRatio || 1;
+      prMax = Math.min(dpr, m ? 2 : 1.5); hdMin = m ? Math.min(dpr, 1.5) : 0;
+      prCur = prMax; rd.setPixelRatio(prCur);
+    },
     pay: () => { kills++; money += 2; },
     remote: m => {
       const e = E.find(q => q.nid === m.id && !q.dead);
@@ -3341,6 +3348,8 @@ return M;
 #pad[hidden],#pad [hidden]{display:none}
 #pad button{position:absolute;pointer-events:auto;touch-action:none;min-width:0;width:46px;height:46px;padding:0;font:700 11px 'Trebuchet MS',sans-serif;border-radius:50%;background:rgba(20,10,14,.6);border:1px solid rgba(232,220,196,.6);box-shadow:none}
 #pad button.on{background:#b3121b}
+#joy{position:absolute;left:calc(env(safe-area-inset-left,0px) + 22px);bottom:22px;width:128px;height:128px;border-radius:50%;background:rgba(20,10,14,.35);border:3px solid rgba(232,220,196,.55);box-sizing:border-box;pointer-events:auto;touch-action:none}
+#joy i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:rgba(232,220,196,.75);pointer-events:none}
 #padW{position:absolute;left:50%;top:80px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:5px;width:min(330px,90vw)}
 #pad #padW button{position:static;width:38px;height:38px}
 body.movil #dzh{display:none!important}
@@ -3372,10 +3381,25 @@ function btn(text,css,down,up,parent){
 }
 const hold=(t,css,c)=>btn(t,css,()=>key(c,true),()=>key(c,false));
 const L='left:calc(env(safe-area-inset-left,0px) + ';
-hold('▲',L+'58px);bottom:110px','KeyW');hold('◀',L+'8px);bottom:60px','KeyA');hold('▶',L+'108px);bottom:60px','KeyD');hold('▼',L+'58px);bottom:10px','KeyS');
-const fire=btn('FUEGO','right:14px;bottom:62px;width:68px;height:68px',()=>wrap.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true})),()=>window.dispatchEvent(new MouseEvent('mouseup')));
+const joy=document.createElement('div'),knob=document.createElement('i');joy.id='joy';joy.append(knob);pad.append(joy);
+{
+  let id=null;const on={};
+  const set=(c,v)=>{if(!!on[c]!==v){on[c]=v;key(c,v)}};
+  const stop=()=>{id=null;knob.style.transform='';['KeyW','KeyA','KeyS','KeyD'].forEach(c=>set(c,false))};
+  const move=e=>{
+    const r=joy.getBoundingClientRect(),max=r.width/2;let x=e.clientX-r.left-max,y=e.clientY-r.top-max;
+    const d=Math.hypot(x,y);if(d>max){x*=max/d;y*=max/d}
+    knob.style.transform=`translate(${x}px,${y}px)`;
+    const nx=x/max,ny=y/max,go=Math.hypot(nx,ny)>.25;
+    set('KeyD',go&&nx>.38);set('KeyA',go&&nx<-.38);set('KeyS',go&&ny>.38);set('KeyW',go&&ny<-.38);
+  };
+  joy.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;joy.setPointerCapture(id);held.set(joy,stop);move(e)});
+  joy.addEventListener('pointermove',e=>{if(e.pointerId===id)move(e)});
+  ['pointerup','pointercancel'].forEach(t=>joy.addEventListener(t,e=>{if(e.pointerId===id){stop();held.delete(joy)}}));
+}
+const fire=btn('FUEGO','right:88px;bottom:14px;width:68px;height:68px;background:#d0121b;color:#fff;border:2px solid #fff;font-size:13px',()=>wrap.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true})),()=>window.dispatchEvent(new MouseEvent('mouseup')));
 aim(fire);
-hold('Saltar','right:90px;bottom:30px','Space');
+hold('Saltar','right:14px;bottom:62px;width:60px;height:60px','Space');
 let run=false;const r=btn('Correr','right:90px;bottom:84px',()=>{run=!run;key('ShiftLeft',run);r.style.background=run?'#b3121b':''});
 btn('Agarrar','right:14px;bottom:140px',()=>tap('KeyE'));
 btn('Vista','right:66px;bottom:140px',()=>tap('KeyT'));
@@ -3389,7 +3413,7 @@ pad.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
 canvas.addEventListener('touchstart',e=>{if(movil)e.preventDefault()},{passive:false});
 aim(canvas);
 function mode(m){
-  movil=m;document.body.classList.toggle('movil',m);
+  movil=m;document.body.classList.toggle('movil',m);MP.game.hd(m);
   if(m)canvas.requestPointerLock=canvas.mozRequestPointerLock=null;else{delete canvas.requestPointerLock;delete canvas.mozRequestPointerLock}
   $('mpCtl').hidden=true;$('mpMenu').hidden=false;
 }
